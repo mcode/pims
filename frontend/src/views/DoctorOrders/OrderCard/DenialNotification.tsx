@@ -18,18 +18,18 @@ type DenialNotificationProps = {
   onClose: () => void;
   denialCode?: string;
   remsNote?: string;
-}
+};
 const DenialNotification = (props: DenialNotificationProps) => {
   const getMessage = () => {
     if (props.remsNote) {
       return props.remsNote;
     }
-    
+
     // Fallback to hardcoded messages if remsNote is empty
     if (props.denialCode) {
       return DENIAL_CODE_MESSAGES[props.denialCode] || `Denial Code: ${props.denialCode}`;
     }
-    
+
     return 'Order verification denied';
   };
 

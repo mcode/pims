@@ -11,7 +11,7 @@ bpx(bodyParser);
 router.use(
   bodyParser.xml({
     xmlParseOptions: {
-      normalize: true, 
+      normalize: true,
       explicitArray: false
     }
   })

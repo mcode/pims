@@ -1,4 +1,14 @@
-import { IconButton, Menu, MenuItem, Switch, Typography, Box, Divider, TextField, Button } from '@mui/material';
+import {
+  IconButton,
+  Menu,
+  MenuItem,
+  Switch,
+  Typography,
+  Box,
+  Divider,
+  TextField,
+  Button
+} from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -16,13 +26,14 @@ export default function ConfigToggle() {
     useIntermediary: false,
     intermediaryUrl: '',
     remsAdminUrl: '',
-    ehrUrl: '',
+    ehrUrl: ''
   });
   const open = Boolean(anchorEl);
 
   // Load config from backend on mount
   useEffect(() => {
-    axios.get<PharmacyConfig>('/doctorOrders/api/config')
+    axios
+      .get<PharmacyConfig>('/doctorOrders/api/config')
       .then(({ data }) => setConfig(data))
       .catch(() => console.error('Failed to load config'));
   }, []);
@@ -111,7 +122,12 @@ export default function ConfigToggle() {
             value={config.ehrUrl}
             onChange={e => setConfig(prev => ({ ...prev, ehrUrl: e.target.value }))}
           />
-          <Button variant="contained" size="small" onClick={handleSave} sx={{ alignSelf: 'flex-end' }}>
+          <Button
+            variant="contained"
+            size="small"
+            onClick={handleSave}
+            sx={{ alignSelf: 'flex-end' }}
+          >
             Save
           </Button>
         </Box>
