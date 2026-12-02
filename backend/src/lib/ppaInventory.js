@@ -133,7 +133,11 @@ let inventory = (readInventoryFromEnv() || defaultInventory).map(item => ({
 }));
 
 export function getInventory() {
-  return inventory.map(({ normalizedNdc, ...item }) => ({ ...item }));
+  return inventory.map(item => {
+    const publicItem = { ...item };
+    delete publicItem.normalizedNdc;
+    return publicItem;
+  });
 }
 
 export function updateInventory(nextInventory) {
