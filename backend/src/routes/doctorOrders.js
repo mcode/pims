@@ -158,7 +158,11 @@ router.patch('/api/updateRx/:id', async (req, res) => {
     const order = await doctorOrder.findById(req.params.id).exec();
     console.log('Found doctor order by id! --- ', order);
     
-    let prescriberOrderNumber = order.prescriberOrderNumber;
+    if (!order) {
+      return res.status(404).send('Prescription not found');
+    }
+
+    const prescriberOrderNumber = order.prescriberOrderNumber;
 
     // Non-REMS drugs auto-approve
     if (!isRemsDrug(order)) {
@@ -172,14 +176,28 @@ router.patch('/api/updateRx/:id', async (req, res) => {
       return;
     }
 
-    // REMS drugs - send NCPDP REMSRequest per spec
-    console.log('REMS drug - sending REMSRequest for authorization per NCPDP workflow');
-    const ncpdpResponse = await sendREMSRequest(order);
+    const saveVerification = update =>
+      doctorOrder.findOneAndUpdate({ _id: order._id }, update, { new: true });
+
+    let ncpdpResponse = order.caseNumber ? await sendREMSRequest(order) : null;
+    if (!order.caseNumber || ncpdpResponse?.reasonCode === 'EC') {
+      const recovery = await recoverRemsCase(order);
+      if (!recovery.caseNumber) {
+        return res.send(await saveVerification(recovery));
+      }
+
+      order.caseNumber = recovery.caseNumber;
+      ncpdpResponse = await sendREMSRequest(order);
+    }
 
     if (!ncpdpResponse) {
-      res.send(order);
-      console.log('NCPDP REMSRequest failed');
-      return;
+      return res.send(
+        await saveVerification({
+          caseNumber: order.caseNumber,
+          denialReasonCode: null,
+          remsNote: REMS_UNAVAILABLE
+        })
+      );
     }
 
     // Update based on NCPDP response
@@ -219,27 +237,20 @@ router.patch('/api/updateRx/:id', async (req, res) => {
         
         if (!newRx) {
           console.log('NewRx not found for RxFill');
-          return;
+        } else {
+          await sendRxFill(newRx, prescriberOrderNumber, false, rxFillNote);
         }
-
-        await sendRxFill(newRx, prescriberOrderNumber, false, rxFillNote);
 
       } catch (error) {
         console.log('Error in RxFill workflow:', error);
       }
     }
 
-    const newOrder = await doctorOrder.findOneAndUpdate(
-      { _id: req.params.id },
-      updateData,
-      { new: true }
-    );
-
-    res.send(newOrder);
+    res.send(await saveVerification(updateData));
     console.log('Updated order with NCPDP response');
   } catch (error) {
-    console.log('Error', error);
-    return error;
+    console.log('Error verifying REMS prescription', error);
+    return res.status(500).send('Could not verify the REMS prescription');
   }
 });
 
@@ -560,6 +571,42 @@ const sendRxFill = async (newRx, prescriberOrderNumber, dispensed, note) => {
   }
 };
 
+const REMS_UNAVAILABLE = 'Could not reach the REMS Administrator';
+
+async function recoverRemsCase(order) {
+  const initiation = await sendREMSInitiationRequest(order);
+  if (!initiation || initiation.status === 'CLOSED') {
+    return {
+      caseNumber: null,
+      dispenseStatus: order.dispenseStatus === 'Picked Up' ? 'Picked Up' : 'Pending',
+      denialReasonCode: initiation?.reasonCode ?? null,
+      remsNote: initiation?.remsNote || REMS_UNAVAILABLE
+    };
+  }
+
+  // REMSPatientID is a patient identifier. Resolve the case number by patient and medication.
+  const guidance = await getGuidanceResponse({ ...order.toObject(), caseNumber: undefined });
+  const caseNumber = guidance?.contained
+    ?.find(resource => resource.resourceType === 'Parameters')
+    ?.parameter?.find(parameter => parameter.name === 'case_number')?.valueString;
+  return {
+    caseNumber: caseNumber ?? null,
+    denialReasonCode: caseNumber ? null : 'EC',
+    remsNote: caseNumber ? null : 'Could not find the REMS case number for this prescription'
+  };
+}
+
+function withCatalogNdc(newRx, order) {
+  if (order.drugNdcCode) return newRx;
+  const ndc = getRemsDrugConfig(order)?.ndc;
+  if (!ndc) return newRx;
+
+  const message = JSON.parse(newRx.serializedJSON);
+  const medication = message.Message.Body.NewRx.MedicationPrescribed;
+  medication.DrugCoded = { ...medication.DrugCoded, NDC: ndc };
+  return { serializedJSON: JSON.stringify(message) };
+}
+
 /**
  * Send NCPDP REMSInitiationRequest to REMS Admin
  * Per NCPDP spec: Sent when prescription arrives to check REMS case status
@@ -575,7 +622,7 @@ const sendREMSInitiationRequest = async order => {
       return null;
     }
 
-    const initiationRequest = buildREMSInitiationRequest(newRx);
+    const initiationRequest = buildREMSInitiationRequest(withCatalogNdc(newRx, order));
     console.log('Sending REMSInitiationRequest to REMS Admin');
 
     console.log(initiationRequest);
@@ -627,7 +674,7 @@ const sendREMSRequest = async order => {
       return null;
     }
 
-    const remsRequest = buildREMSRequest(newRx, order.caseNumber);
+    const remsRequest = buildREMSRequest(withCatalogNdc(newRx, order), order.caseNumber);
     console.log('Sending REMSRequest to REMS Admin for case:', order.caseNumber);
     console.log(remsRequest);
 
