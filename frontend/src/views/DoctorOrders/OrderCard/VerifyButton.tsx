@@ -17,14 +17,14 @@ const VerifyButton = (props: VerifyButtonProps) => {
       .patch(url)
       .then(function (response) {
         const updatedOrder = response.data;
-        
+
         // Check if the order was denied by NCPDP REMS
         if (updatedOrder.denialReasonCode) {
           setDenialCode(updatedOrder.denialReasonCode);
           setRemsNote(updatedOrder.remsNote);
           setShowDenial(true);
         }
-        
+
         props.getAllDoctorOrders();
         console.log(response.data);
       })

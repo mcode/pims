@@ -82,6 +82,19 @@ const defaultInventory = [
   {
     pharmacyId: DEFAULT_PHARMACY_ID,
     pharmacyName: DEFAULT_PHARMACY_NAME,
+    ndc: '0078-1189-20',
+    display: 'Fabhalta 200 MG Oral Capsule',
+    quantityOnHand: 60,
+    quantityUnitCode: DEFAULT_UNIT_CODE,
+    equivalentGroup: 'iptacopan-200mg-capsule',
+    obtainable: true,
+    refuseToAnswer: false,
+    availabilityDate: null,
+    remsAdminHint: 'REMS Prototype Admin 1'
+  },
+  {
+    pharmacyId: DEFAULT_PHARMACY_ID,
+    pharmacyName: DEFAULT_PHARMACY_NAME,
     ndc: '58604-214-30',
     display: 'Addyi 100 MG Oral Tablet',
     quantityOnHand: 90,
@@ -120,7 +133,11 @@ let inventory = (readInventoryFromEnv() || defaultInventory).map(item => ({
 }));
 
 export function getInventory() {
-  return inventory.map(({ normalizedNdc, ...item }) => ({ ...item }));
+  return inventory.map(item => {
+    const publicItem = { ...item };
+    delete publicItem.normalizedNdc;
+    return publicItem;
+  });
 }
 
 export function updateInventory(nextInventory) {

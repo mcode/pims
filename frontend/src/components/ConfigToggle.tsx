@@ -1,4 +1,15 @@
-import { IconButton, Menu, MenuItem, Switch, Typography, Box, Divider, TextField, Button, FormControlLabel } from '@mui/material';
+import {
+  IconButton,
+  Menu,
+  MenuItem,
+  Switch,
+  Typography,
+  Box,
+  Divider,
+  TextField,
+  Button,
+  FormControlLabel
+} from '@mui/material';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { useState, useEffect } from 'react';
 import axios from 'axios';
@@ -27,17 +38,19 @@ export default function ConfigToggle() {
     useIntermediary: false,
     intermediaryUrl: '',
     remsAdminUrl: '',
-    ehrUrl: '',
+    ehrUrl: ''
   });
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const open = Boolean(anchorEl);
 
   // Load config from backend on mount
   useEffect(() => {
-    axios.get<PharmacyConfig>('/doctorOrders/api/config')
+    axios
+      .get<PharmacyConfig>('/doctorOrders/api/config')
       .then(({ data }) => setConfig(data))
       .catch(() => console.error('Failed to load config'));
-    axios.get<InventoryItem[]>('/doctorOrders/api/inventory')
+    axios
+      .get<InventoryItem[]>('/doctorOrders/api/inventory')
       .then(({ data }) => setInventory(data))
       .catch(() => console.error('Failed to load inventory'));
   }, []);
@@ -136,7 +149,10 @@ export default function ConfigToggle() {
             PPA Inventory
           </Typography>
           {inventory.map((item, index) => (
-            <Box key={`${item.ndc}-${index}`} sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Box
+              key={`${item.ndc}-${index}`}
+              sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}
+            >
               <TextField
                 label="Product"
                 size="small"
@@ -191,7 +207,9 @@ export default function ConfigToggle() {
                     <Switch
                       size="small"
                       checked={item.refuseToAnswer === true}
-                      onChange={e => updateInventoryItem(index, { refuseToAnswer: e.target.checked })}
+                      onChange={e =>
+                        updateInventoryItem(index, { refuseToAnswer: e.target.checked })
+                      }
                     />
                   }
                   label="Refuse PPA"
@@ -199,7 +217,12 @@ export default function ConfigToggle() {
               </Box>
             </Box>
           ))}
-          <Button variant="contained" size="small" onClick={handleSave} sx={{ alignSelf: 'flex-end' }}>
+          <Button
+            variant="contained"
+            size="small"
+            onClick={handleSave}
+            sx={{ alignSelf: 'flex-end' }}
+          >
             Save
           </Button>
         </Box>

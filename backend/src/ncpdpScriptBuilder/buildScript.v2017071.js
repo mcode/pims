@@ -38,7 +38,8 @@ function buildMessage(inputMessage, body) {
             MessageID: Header.MessageID
           },
           {
-            Message: 'NewRx Request Received For: ' + Body.NewRx.MedicationPrescribed.DrugDescription
+            Message:
+              'NewRx Request Received For: ' + Body.NewRx.MedicationPrescribed.DrugDescription
           },
           { RelatesToMessageID: Header.MessageID },
           { SentTime: time.toISOString() },
@@ -99,7 +100,14 @@ export function buildRxError(newRxMessageConvertedToJSON, errorMessage) {
 export const buildRxFill = (newRx, toEhr, dispensed, note) => {
   const { Message } = JSON.parse(newRx.serializedJSON);
   const { Header, Body } = Message;
-  console.log('Building RxFill per NCPDP SCRIPT, ' + (toEhr ? 'To: EHR' : 'To: REMS') + ', dispensed: ' + dispensed + ', note: ' + note);
+  console.log(
+    'Building RxFill per NCPDP SCRIPT, ' +
+      (toEhr ? 'To: EHR' : 'To: REMS') +
+      ', dispensed: ' +
+      dispensed +
+      ', note: ' +
+      note
+  );
   const time = new Date();
 
   // Extract medication data from NewRx
@@ -109,15 +117,19 @@ export const buildRxFill = (newRx, toEhr, dispensed, note) => {
   const medicationDispensed = {
     DrugDescription: medicationPrescribed.DrugDescription,
     DrugCoded: {
-      ProductCode: drugCoded.ProductCode ? {
-        Code: drugCoded.ProductCode.Code,
-        Qualifier: drugCoded.ProductCode.Qualifier
-      } : undefined,
-      Strength: drugCoded.Strength ? {
-        StrengthValue: drugCoded.Strength.StrengthValue,
-        StrengthForm: drugCoded.Strength.StrengthForm,
-        StrengthUnitOfMeasure: drugCoded.Strength.StrengthUnitOfMeasure
-      } : undefined
+      ProductCode: drugCoded.ProductCode
+        ? {
+            Code: drugCoded.ProductCode.Code,
+            Qualifier: drugCoded.ProductCode.Qualifier
+          }
+        : undefined,
+      Strength: drugCoded.Strength
+        ? {
+            StrengthValue: drugCoded.Strength.StrengthValue,
+            StrengthForm: drugCoded.Strength.StrengthForm,
+            StrengthUnitOfMeasure: drugCoded.Strength.StrengthUnitOfMeasure
+          }
+        : undefined
     },
     Quantity: {
       Value: medicationPrescribed.Quantity.Value,
@@ -126,10 +138,12 @@ export const buildRxFill = (newRx, toEhr, dispensed, note) => {
     },
     DaysSupply: medicationPrescribed.DaysSupply,
     WrittenDate: medicationPrescribed.WrittenDate,
-    Substitutions: medicationPrescribed.Substitutions?.Substitutions || 
-                   medicationPrescribed.Substitutions || '0',
-    NumberOfRefills: medicationPrescribed.Refills?.Quantity || 
-                     medicationPrescribed.NumberOfRefills || 0,
+    Substitutions:
+      medicationPrescribed.Substitutions?.Substitutions ||
+      medicationPrescribed.Substitutions ||
+      '0',
+    NumberOfRefills:
+      medicationPrescribed.Refills?.Quantity || medicationPrescribed.NumberOfRefills || 0,
     Sig: medicationPrescribed.Sig
   };
 
@@ -144,8 +158,8 @@ export const buildRxFill = (newRx, toEhr, dispensed, note) => {
       Header: [
         {
           To: {
-            '#text': (toEhr ? Header.From._: 'REMS Administrator'),
-            '@@Qualifier': (toEhr ? Header.From.$.Qualifier : 'REMS')
+            '#text': toEhr ? Header.From._ : 'REMS Administrator',
+            '@@Qualifier': toEhr ? Header.From.$.Qualifier : 'REMS'
           }
         },
         {
@@ -163,9 +177,9 @@ export const buildRxFill = (newRx, toEhr, dispensed, note) => {
       Body: [
         {
           RxFill: {
-            FillStatus: 
-              dispensed ? { Dispensed: { Note: note }} : { NotDispensed: { Note: note }}
-            ,
+            FillStatus: dispensed
+              ? { Dispensed: { Note: note } }
+              : { NotDispensed: { Note: note } },
             Patient: Body.NewRx.Patient,
             Pharmacy: {
               Identification: {
@@ -207,13 +221,13 @@ export const buildREMSInitiationRequest = newRx => {
 
   // Extract NDC from medication (prioritize NDC, fallback to other codes)
   const drugCoded = Body.NewRx.MedicationPrescribed.DrugCoded;
-  const ndcCode =
-    drugCoded?.NDC || drugCoded?.ProductCode?.Code;
+  const ndcCode = drugCoded?.NDC || drugCoded?.ProductCode?.Code;
   const humanPatient = Body.NewRx.Patient.HumanPatient;
-  const patientNames = humanPatient.Names || (humanPatient.Name ? { Name: humanPatient.Name } : undefined);
+  const patientNames =
+    humanPatient.Names || (humanPatient.Name ? { Name: humanPatient.Name } : undefined);
   const patient = {
     HumanPatient: {
-      Identification: {},  
+      Identification: {},
       Names: patientNames,
       GenderAndSex: humanPatient.GenderAndSex || humanPatient.Gender,
       DateOfBirth: humanPatient.DateOfBirth,
@@ -297,12 +311,11 @@ export const buildREMSRequest = (newRx, caseNumber) => {
   const { Header, Body } = Message;
   const time = new Date();
   const deadlineDate = new Date();
-  deadlineDate.setDate(deadlineDate.getDate() + 7); 
+  deadlineDate.setDate(deadlineDate.getDate() + 7);
 
   // Extract NDC from medication
   const drugCoded = Body.NewRx.MedicationPrescribed.DrugCoded;
-  const ndcCode =
-    drugCoded?.NDC || drugCoded?.ProductCode?.Code || '66215050130';
+  const ndcCode = drugCoded?.NDC || drugCoded?.ProductCode?.Code || '66215050130';
 
   const message = {
     Message: {

@@ -16,7 +16,12 @@ import {
 } from '../ncpdpScriptBuilder/buildScript.v2017071.js';
 import { NewRx } from '../database/schemas/newRx.js';
 import { medicationRequestToRemsAdmins } from '../database/data.js';
-import { getConfig, updateConfig, getNCPDPEndpoint, getRxFillEndpoint } from '../lib/pharmacyConfig.js';
+import {
+  getConfig,
+  updateConfig,
+  getNCPDPEndpoint,
+  getRxFillEndpoint
+} from '../lib/pharmacyConfig.js';
 import { getInventory, updateInventory } from '../lib/ppaInventory.js';
 
 bpx(bodyParser);
@@ -24,7 +29,7 @@ router.use(
   bodyParser.xml({
     type: ['application/xml'],
     xmlParseOptions: {
-      normalize: true, 
+      normalize: true,
       explicitArray: false
     }
   })
@@ -35,7 +40,7 @@ const XML2JS_OPTS = {
   explicitArray: false,
   trim: true,
   normalize: true,
-  normalizeTags: true, // <-- makes all tag names lower case
+  normalizeTags: true // <-- makes all tag names lower case
 };
 
 /**
@@ -157,8 +162,12 @@ router.patch('/api/updateRx/:id', async (req, res) => {
   try {
     const order = await doctorOrder.findById(req.params.id).exec();
     console.log('Found doctor order by id! --- ', order);
-    
-    let prescriberOrderNumber = order.prescriberOrderNumber;
+
+    if (!order) {
+      return res.status(404).send('Prescription not found');
+    }
+
+    const prescriberOrderNumber = order.prescriberOrderNumber;
 
     // Non-REMS drugs auto-approve
     if (!isRemsDrug(order)) {
@@ -172,14 +181,28 @@ router.patch('/api/updateRx/:id', async (req, res) => {
       return;
     }
 
-    // REMS drugs - send NCPDP REMSRequest per spec
-    console.log('REMS drug - sending REMSRequest for authorization per NCPDP workflow');
-    const ncpdpResponse = await sendREMSRequest(order);
+    const saveVerification = update =>
+      doctorOrder.findOneAndUpdate({ _id: order._id }, update, { new: true });
+
+    let ncpdpResponse = order.caseNumber ? await sendREMSRequest(order) : null;
+    if (!order.caseNumber || ncpdpResponse?.reasonCode === 'EC') {
+      const recovery = await recoverRemsCase(order);
+      if (!recovery.caseNumber) {
+        return res.send(await saveVerification(recovery));
+      }
+
+      order.caseNumber = recovery.caseNumber;
+      ncpdpResponse = await sendREMSRequest(order);
+    }
 
     if (!ncpdpResponse) {
-      res.send(order);
-      console.log('NCPDP REMSRequest failed');
-      return;
+      return res.send(
+        await saveVerification({
+          caseNumber: order.caseNumber,
+          denialReasonCode: null,
+          remsNote: REMS_UNAVAILABLE
+        })
+      );
     }
 
     // Update based on NCPDP response
@@ -193,7 +216,7 @@ router.patch('/api/updateRx/:id', async (req, res) => {
       updateData.authorizationNumber = ncpdpResponse.authorizationNumber;
       updateData.authorizationExpiration = ncpdpResponse.authorizationExpiration;
       updateData.caseNumber = ncpdpResponse.caseId;
-      
+
       // Format approval note with ETASU summary
       let approvalNote = `APPROVED - Authorization: ${ncpdpResponse.authorizationNumber}, Expires: ${ncpdpResponse.authorizationExpiration}`;
       updateData.remsNote = approvalNote;
@@ -216,30 +239,22 @@ router.patch('/api/updateRx/:id', async (req, res) => {
         const newRx = await NewRx.findOne({
           prescriberOrderNumber: prescriberOrderNumber
         });
-        
+
         if (!newRx) {
           console.log('NewRx not found for RxFill');
-          return;
+        } else {
+          await sendRxFill(newRx, prescriberOrderNumber, false, rxFillNote);
         }
-
-        await sendRxFill(newRx, prescriberOrderNumber, false, rxFillNote);
-
       } catch (error) {
         console.log('Error in RxFill workflow:', error);
       }
     }
 
-    const newOrder = await doctorOrder.findOneAndUpdate(
-      { _id: req.params.id },
-      updateData,
-      { new: true }
-    );
-
-    res.send(newOrder);
+    res.send(await saveVerification(updateData));
     console.log('Updated order with NCPDP response');
   } catch (error) {
-    console.log('Error', error);
-    return error;
+    console.log('Error verifying REMS prescription', error);
+    return res.status(500).send('Could not verify the REMS prescription');
   }
 });
 
@@ -297,14 +312,13 @@ router.patch('/api/updateRx/:id/pickedUp', async (req, res) => {
     const newRx = await NewRx.findOne({
       prescriberOrderNumber: prescriberOrderNumber
     });
-    
+
     if (!newRx) {
       console.log('NewRx not found for RxFill');
       return;
     }
 
     await sendRxFill(newRx, prescriberOrderNumber, true, 'Picked up');
-
   } catch (error) {
     console.log('Error in RxFill workflow:', error);
   }
@@ -373,7 +387,6 @@ const getNcpdpEndpointForOrder = order => {
   const remsDrug = getRemsDrugConfig(order);
   return remsDrug?.remsAdminNcpdpUrl || env.REMS_ADMIN_NCPDP;
 };
-
 
 /**
  * Get FHIR ETASU URL for the order
@@ -446,7 +459,9 @@ const getGuidanceResponse = async order => {
   };
 
   const buildPatientParameter = () => {
-    const patientId = `${order.patientFirstName || 'patient'}-${order.patientLastName || ''}-${order.patientDOB || ''}`
+    const patientId = `${order.patientFirstName || 'patient'}-${order.patientLastName || ''}-${
+      order.patientDOB || ''
+    }`
       .replace(/[^A-Za-z0-9-.]/g, '-')
       .replace(/-+/g, '-');
 
@@ -486,7 +501,7 @@ const getGuidanceResponse = async order => {
 
   try {
     const response = await axios.post(etasuUrl, body, {
-        headers: {
+      headers: {
         'content-type': 'application/json'
       }
     });
@@ -518,14 +533,18 @@ const sendRxFill = async (newRx, prescriberOrderNumber, dispensed, note) => {
   }
 
   try {
-    console.log(`Sending RxFill to EHR${(useIntermediary ? ' (through Intermediary)' : '')}: ${endpoint}`);
+    console.log(
+      `Sending RxFill to EHR${useIntermediary ? ' (through Intermediary)' : ''}: ${endpoint}`
+    );
     const ehrStatus = await axios.post(endpoint, rxFillEhr, {
       headers: {
         Accept: 'application/xml',
         'Content-Type': 'application/xml'
       }
     });
-    console.log(`Sent RxFill to EHR${(useIntermediary ? ' (through Intermediary)' : '')}, received status: `);
+    console.log(
+      `Sent RxFill to EHR${useIntermediary ? ' (through Intermediary)' : ''}, received status: `
+    );
     console.log(ehrStatus.data);
   } catch (ehrError) {
     console.log(`Failed to send RxFill to EHR: ${ehrError.message}`);
@@ -544,14 +563,22 @@ const sendRxFill = async (newRx, prescriberOrderNumber, dispensed, note) => {
       }
 
       try {
-        console.log(`Sending RxFill to REMS Admin${(useIntermediary ? ' (through Intermediary)' : '')}: ${endpoint}`);
+        console.log(
+          `Sending RxFill to REMS Admin${
+            useIntermediary ? ' (through Intermediary)' : ''
+          }: ${endpoint}`
+        );
         const remsAdminStatus = await axios.post(endpoint, rxFillRems, {
           headers: {
             Accept: 'application/xml',
             'Content-Type': 'application/xml'
           }
         });
-        console.log(`Sent RxFill to REMS Admin${(useIntermediary ? ' (through Intermediary)' : '')}, received status: `);
+        console.log(
+          `Sent RxFill to REMS Admin${
+            useIntermediary ? ' (through Intermediary)' : ''
+          }, received status: `
+        );
         console.log(remsAdminStatus.data);
       } catch (remsError) {
         console.log('Failed to send RxFill to REMS Admin:', remsError.message);
@@ -559,6 +586,42 @@ const sendRxFill = async (newRx, prescriberOrderNumber, dispensed, note) => {
     }
   }
 };
+
+const REMS_UNAVAILABLE = 'Could not reach the REMS Administrator';
+
+async function recoverRemsCase(order) {
+  const initiation = await sendREMSInitiationRequest(order);
+  if (!initiation || initiation.status === 'CLOSED') {
+    return {
+      caseNumber: null,
+      dispenseStatus: order.dispenseStatus === 'Picked Up' ? 'Picked Up' : 'Pending',
+      denialReasonCode: initiation?.reasonCode ?? null,
+      remsNote: initiation?.remsNote || REMS_UNAVAILABLE
+    };
+  }
+
+  // REMSPatientID is a patient identifier. Resolve the case number by patient and medication.
+  const guidance = await getGuidanceResponse({ ...order.toObject(), caseNumber: undefined });
+  const caseNumber = guidance?.contained
+    ?.find(resource => resource.resourceType === 'Parameters')
+    ?.parameter?.find(parameter => parameter.name === 'case_number')?.valueString;
+  return {
+    caseNumber: caseNumber ?? null,
+    denialReasonCode: caseNumber ? null : 'EC',
+    remsNote: caseNumber ? null : 'Could not find the REMS case number for this prescription'
+  };
+}
+
+function withCatalogNdc(newRx, order) {
+  if (order.drugNdcCode) return newRx;
+  const ndc = getRemsDrugConfig(order)?.ndc;
+  if (!ndc) return newRx;
+
+  const message = JSON.parse(newRx.serializedJSON);
+  const medication = message.Message.Body.NewRx.MedicationPrescribed;
+  medication.DrugCoded = { ...medication.DrugCoded, NDC: ndc };
+  return { serializedJSON: JSON.stringify(message) };
+}
 
 /**
  * Send NCPDP REMSInitiationRequest to REMS Admin
@@ -575,29 +638,24 @@ const sendREMSInitiationRequest = async order => {
       return null;
     }
 
-    const initiationRequest = buildREMSInitiationRequest(newRx);
+    const initiationRequest = buildREMSInitiationRequest(withCatalogNdc(newRx, order));
     console.log('Sending REMSInitiationRequest to REMS Admin');
 
     console.log(initiationRequest);
 
     const endpoint = getNcpdpEndpointForOrder(order);
     console.log(`Sending REMSInitiationRequest to: ${endpoint}`);
-    
-    const response = await axios.post(
-      endpoint,
-      initiationRequest,
-      {
-        headers: {
-          Accept: 'application/xml',
-          'Content-Type': 'application/xml'
-        }
-      }
-    );
 
+    const response = await axios.post(endpoint, initiationRequest, {
+      headers: {
+        Accept: 'application/xml',
+        'Content-Type': 'application/xml'
+      }
+    });
 
     const parsedResponse = await parseStringPromise(response.data, XML2JS_OPTS);
 
-    console.log('Received REMSInitiationResponse');    
+    console.log('Received REMSInitiationResponse');
     console.log('Response:', response.data);
 
     return parseREMSInitiationResponse(parsedResponse);
@@ -627,23 +685,19 @@ const sendREMSRequest = async order => {
       return null;
     }
 
-    const remsRequest = buildREMSRequest(newRx, order.caseNumber);
+    const remsRequest = buildREMSRequest(withCatalogNdc(newRx, order), order.caseNumber);
     console.log('Sending REMSRequest to REMS Admin for case:', order.caseNumber);
     console.log(remsRequest);
 
     const endpoint = getNcpdpEndpointForOrder(order);
     console.log(`Sending REMSRequest to: ${endpoint}`);
-    
-    const response = await axios.post(
-      endpoint,
-      remsRequest,
-      {
-        headers: {
-          Accept: 'application/xml',
-          'Content-Type': 'application/xml'
-        }
+
+    const response = await axios.post(endpoint, remsRequest, {
+      headers: {
+        Accept: 'application/xml',
+        'Content-Type': 'application/xml'
       }
-    );
+    });
 
     const parsedResponse = await parseStringPromise(response.data, XML2JS_OPTS);
 
@@ -684,7 +738,7 @@ const parseREMSInitiationResponse = parsedXml => {
     return {
       status: 'CLOSED',
       reasonCode: reasonCode,
-      remsNote: remsNote,
+      remsNote: remsNote
     };
   }
 
@@ -705,7 +759,7 @@ const parseREMSInitiationResponse = parsedXml => {
   return {
     status: 'OPEN',
     remsPatientId: remsPatientId,
-    caseNumber: caseNumber,
+    caseNumber: caseNumber
   };
 };
 
@@ -741,7 +795,8 @@ const parseREMSResponse = parsedXml => {
       caseId: caseId,
       authorizationNumber: authNumber,
       authorizationExpiration: expiration,
-      remsNote: 'All REMS requirements have been met and verified. Authorization granted for dispensing.',
+      remsNote:
+        'All REMS requirements have been met and verified. Authorization granted for dispensing.'
     };
   }
 
@@ -752,13 +807,11 @@ const parseREMSResponse = parsedXml => {
     const reasonCode = denied.deniedreasoncode;
     const remsNote = denied.remsnote || '';
 
- 
-
     return {
       status: 'DENIED',
       caseId: caseId,
       reasonCode: reasonCode,
-      remsNote: remsNote,
+      remsNote: remsNote
     };
   }
 
@@ -821,11 +874,14 @@ async function parseNCPDPScript(newRx) {
     simpleDrugName: medicationPrescribed.DrugDescription?.split(' ')[0],
 
     drugNdcCode:
-      medicationPrescribed.DrugCoded.ProductCode?.Code || medicationPrescribed.DrugCoded.NDC || null,
+      medicationPrescribed.DrugCoded.ProductCode?.Code ||
+      medicationPrescribed.DrugCoded.NDC ||
+      null,
 
     drugRxnormCode: medicationPrescribed.DrugCoded.DrugDBCode?.Code || null,
     selectedPharmacyId: newRx.Message.Header.To?._ || newRx.Message.Header.To,
-    selectedPharmacyName: env.PHARMACY_NAME || newRx.Message.Header.To?._ || newRx.Message.Header.To,
+    selectedPharmacyName:
+      env.PHARMACY_NAME || newRx.Message.Header.To?._ || newRx.Message.Header.To,
 
     rxDate: medicationPrescribed.WrittenDate.Date,
     drugPrice: 200,
@@ -887,6 +943,5 @@ router.patch('/api/inventory', async (req, res) => {
     res.status(400).json({ error: error.message });
   }
 });
-
 
 export default router;
