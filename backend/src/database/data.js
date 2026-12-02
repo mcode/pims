@@ -28,6 +28,13 @@ export const medicationRequestToRemsAdmins = Object.freeze([
     remsAdminNcpdpUrl: process.env.REMS_ADMIN_NCPDP || 'http://localhost:8090/ncpdp/script'
   },
   {
+    rxnorm: 2671075,
+    ndc: '0078-1189-20',
+    display: 'Fabhalta 200 MG Oral Capsule',
+    remsAdminFhirUrl: process.env.REMS_ADMIN_FHIR_URL || 'http://localhost:8090/4_0_0',
+    remsAdminNcpdpUrl: process.env.REMS_ADMIN_NCPDP || 'http://localhost:8090/ncpdp/script'
+  },
+  {
     rxnorm: 1666386,
     ndc: '58604-214-30',
     display: 'Addyi 100 MG Oral Tablet',
