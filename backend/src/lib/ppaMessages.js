@@ -91,7 +91,11 @@ export function extractPpaRequest(body) {
 
   const drugCoded = getDrugCoded(medicationPrescribed);
   const nonDrugCoded = getNonDrugCoded(medicationPrescribed);
-  const ndc = drugCoded?.NDC || getProductCode(drugCoded) || nonDrugCoded?.NDC || getProductCode(nonDrugCoded);
+  const ndc =
+    drugCoded?.NDC ||
+    getProductCode(drugCoded) ||
+    nonDrugCoded?.NDC ||
+    getProductCode(nonDrugCoded);
   if (!ndc) {
     errors.push('Missing product NDC or ProductCode');
   }

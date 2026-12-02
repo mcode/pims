@@ -12,7 +12,6 @@ export function getConfig() {
   return { ...config };
 }
 
-
 export function updateConfig(newConfig) {
   const sanitized = { ...newConfig };
 
