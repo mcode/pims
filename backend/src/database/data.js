@@ -35,6 +35,13 @@ export const medicationRequestToRemsAdmins = Object.freeze([
     remsAdminNcpdpUrl: process.env.REMS_ADMIN_NCPDP || 'http://localhost:8090/ncpdp/script'
   },
   {
+    rxnorm: 2119387,
+    ndc: '50458-028-00',
+    display: 'SPRAVATO 28 MG NA SPRY',
+    remsAdminFhirUrl: process.env.REMS_ADMIN_FHIR_URL || 'http://localhost:8090/4_0_0',
+    remsAdminNcpdpUrl: process.env.REMS_ADMIN_NCPDP || 'http://localhost:8090/ncpdp/script'
+  },
+  {
     rxnorm: 1666386,
     ndc: '58604-214-30',
     display: 'Addyi 100 MG Oral Tablet',
