@@ -95,6 +95,19 @@ const defaultInventory = [
   {
     pharmacyId: DEFAULT_PHARMACY_ID,
     pharmacyName: DEFAULT_PHARMACY_NAME,
+    ndc: '50458-028-00',
+    display: 'SPRAVATO 28 MG NA SPRY',
+    quantityOnHand: 10,
+    quantityUnitCode: DEFAULT_UNIT_CODE,
+    equivalentGroup: 'esketamine-28mg-nasal-spray',
+    obtainable: true,
+    refuseToAnswer: false,
+    availabilityDate: null,
+    remsAdminHint: 'REMS Prototype Admin 1'
+  },
+  {
+    pharmacyId: DEFAULT_PHARMACY_ID,
+    pharmacyName: DEFAULT_PHARMACY_NAME,
     ndc: '58604-214-30',
     display: 'Addyi 100 MG Oral Tablet',
     quantityOnHand: 90,
