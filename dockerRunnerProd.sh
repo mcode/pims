@@ -1,11 +1,11 @@
 #!/bin/sh
 
-cd frontend
-npm run build
-( npm run preview ) & SERVER_PID=$!
+cd frontend || exit 1
+node --run build:prod || exit 1
+node --run preview & SERVER_PID=$!
 
-cd ../backend
-( npm run start ) & BACKEND_SERVER_PID=$!
+cd ../backend || exit 1
+node --run start:prod & BACKEND_SERVER_PID=$!
 
 # Handle application background process exiting
 wait $SERVER_PID $BACKEND_SERVER_PID

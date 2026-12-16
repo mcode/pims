@@ -1,4 +1,4 @@
-FROM node:24-alpine
+FROM node:24.24.0-alpine3.25
 
 WORKDIR /home/node/app
 COPY --chown=node:node . .

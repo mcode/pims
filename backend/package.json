@@ -52,6 +52,7 @@
   },
   "scripts": {
     "start": "ts-node-dev src/server.ts",
+    "start:prod": "node dist/server.js",
     "test": "mocha",
     "build": "tsc",
     "lint": "tsc && eslint \"**/*.{js,ts,jsx,tsx}\"",
