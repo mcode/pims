@@ -185,7 +185,8 @@ router.patch('/api/updateRx/:id', async (req, res) => {
       doctorOrder.findOneAndUpdate({ _id: order._id }, update, { new: true });
 
     const useTranslator = getConfig().useIntermediary && env.NCPDP_FHIR_TRANSLATION;
-    // Keep a rejected case ID in storage, but use demographics for the next translated lookup.
+    // Pass the outbound case ID separately so a translated retry after EC can omit it.
+    // This lets the intermediary look up by patient and medication while PIMS keeps the stored ID.
     const requestCaseNumber =
       useTranslator && order.denialReasonCode === 'EC' ? undefined : order.caseNumber;
     let ncpdpResponse =
