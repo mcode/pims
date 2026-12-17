@@ -4,7 +4,7 @@ const DEFAULT_UNIT_CODE = 'C48480';
 const DEFAULT_PHARMACY_ID = env.PHARMACY_ID || 'Pharmacy123';
 const DEFAULT_PHARMACY_NAME = env.PHARMACY_NAME || 'PIMS Pharmacy';
 
-const normalizeNdc = value => {
+export const normalizeNdc = value => {
   if (value === null || value === undefined) return '';
 
   const raw = String(value).trim();

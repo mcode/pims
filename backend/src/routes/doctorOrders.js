@@ -22,7 +22,7 @@ import {
   getNCPDPEndpoint,
   getRxFillEndpoint
 } from '../lib/pharmacyConfig.js';
-import { getInventory, updateInventory } from '../lib/ppaInventory.js';
+import { getInventory, normalizeNdc, updateInventory } from '../lib/ppaInventory.js';
 
 bpx(bodyParser);
 router.use(
@@ -122,7 +122,7 @@ export async function processNewRx(newRxMessageConvertedToJSON) {
         }
 
         if (initiationResponse.remsPatientId) {
-          console.log('Received REMS Patient ID:', initiationResponse.remsPatientId);
+          updateData.remsPatientId = initiationResponse.remsPatientId;
         }
 
         if (initiationResponse.status === 'CLOSED') {
@@ -184,18 +184,24 @@ router.patch('/api/updateRx/:id', async (req, res) => {
     const saveVerification = update =>
       doctorOrder.findOneAndUpdate({ _id: order._id }, update, { new: true });
 
-    let ncpdpResponse = order.caseNumber ? await sendREMSRequest(order) : null;
-    if (!order.caseNumber || ncpdpResponse?.reasonCode === 'EC') {
+    const useTranslator = getConfig().useIntermediary && env.NCPDP_FHIR_TRANSLATION;
+    // Keep a rejected case ID in storage, but use demographics for the next translated lookup.
+    const requestCaseNumber =
+      useTranslator && order.denialReasonCode === 'EC' ? undefined : order.caseNumber;
+    let ncpdpResponse =
+      useTranslator || requestCaseNumber ? await sendREMSRequest(order, requestCaseNumber) : null;
+    if (!useTranslator && (!order.caseNumber || ncpdpResponse?.reasonCode === 'EC')) {
       const recovery = await recoverRemsCase(order);
       if (!recovery.caseNumber) {
         return res.send(await saveVerification(recovery));
       }
 
       order.caseNumber = recovery.caseNumber;
-      ncpdpResponse = await sendREMSRequest(order);
+      ncpdpResponse = await sendREMSRequest(order, order.caseNumber);
     }
 
     if (!ncpdpResponse) {
+      if (useTranslator) return res.send(order);
       return res.send(
         await saveVerification({
           caseNumber: order.caseNumber,
@@ -210,12 +216,12 @@ router.patch('/api/updateRx/:id', async (req, res) => {
       dispenseStatus: getDispenseStatus(order, ncpdpResponse)
     };
 
+    if (ncpdpResponse.caseId) updateData.caseNumber = ncpdpResponse.caseId;
     let rxFillNote;
 
     if (ncpdpResponse.status === 'APPROVED') {
       updateData.authorizationNumber = ncpdpResponse.authorizationNumber;
       updateData.authorizationExpiration = ncpdpResponse.authorizationExpiration;
-      updateData.caseNumber = ncpdpResponse.caseId;
 
       // Format approval note with ETASU summary
       let approvalNote = `APPROVED - Authorization: ${ncpdpResponse.authorizationNumber}, Expires: ${ncpdpResponse.authorizationExpiration}`;
@@ -227,7 +233,6 @@ router.patch('/api/updateRx/:id', async (req, res) => {
     } else if (ncpdpResponse.status === 'DENIED') {
       updateData.denialReasonCode = ncpdpResponse.reasonCode;
       updateData.remsNote = ncpdpResponse.remsNote;
-      updateData.caseNumber = ncpdpResponse.caseId;
       console.log('DENIED:', ncpdpResponse.reasonCode);
 
       rxFillNote = updateData.remsNote;
@@ -363,7 +368,7 @@ router.delete('/api/deleteAll', async (req, res) => {
 const getRemsDrugConfig = order => {
   return medicationRequestToRemsAdmins.find(entry => {
     if (order.drugNdcCode && entry.ndc) {
-      return order.drugNdcCode === entry.ndc;
+      return normalizeNdc(order.drugNdcCode) === normalizeNdc(entry.ndc);
     }
 
     if (order.drugRxnormCode && entry.rxnorm) {
@@ -593,20 +598,21 @@ async function recoverRemsCase(order) {
   const initiation = await sendREMSInitiationRequest(order);
   if (!initiation || initiation.status === 'CLOSED') {
     return {
-      caseNumber: null,
       dispenseStatus: order.dispenseStatus === 'Picked Up' ? 'Picked Up' : 'Pending',
       denialReasonCode: initiation?.reasonCode ?? null,
       remsNote: initiation?.remsNote || REMS_UNAVAILABLE
     };
   }
 
-  // REMSPatientID is a patient identifier. Resolve the case number by patient and medication.
+  if (initiation.caseNumber) return { caseNumber: initiation.caseNumber };
+
+  // Older SCRIPT responses omit REMSCaseID. Resolve it by patient and medication.
   const guidance = await getGuidanceResponse({ ...order.toObject(), caseNumber: undefined });
   const caseNumber = guidance?.contained
     ?.find(resource => resource.resourceType === 'Parameters')
     ?.parameter?.find(parameter => parameter.name === 'case_number')?.valueString;
   return {
-    caseNumber: caseNumber ?? null,
+    ...(caseNumber && { caseNumber }),
     denialReasonCode: caseNumber ? null : 'EC',
     remsNote: caseNumber ? null : 'Could not find the REMS case number for this prescription'
   };
@@ -641,8 +647,6 @@ const sendREMSInitiationRequest = async order => {
     const initiationRequest = buildREMSInitiationRequest(withCatalogNdc(newRx, order));
     console.log('Sending REMSInitiationRequest to REMS Admin');
 
-    console.log(initiationRequest);
-
     const endpoint = getNcpdpEndpointForOrder(order);
     console.log(`Sending REMSInitiationRequest to: ${endpoint}`);
 
@@ -656,7 +660,6 @@ const sendREMSInitiationRequest = async order => {
     const parsedResponse = await parseStringPromise(response.data, XML2JS_OPTS);
 
     console.log('Received REMSInitiationResponse');
-    console.log('Response:', response.data);
 
     return parseREMSInitiationResponse(parsedResponse);
   } catch (error) {
@@ -669,7 +672,7 @@ const sendREMSInitiationRequest = async order => {
  * Send NCPDP REMSRequest to REMS Admin for authorization
  * Per NCPDP spec: Sent at pickup time for authorization check
  */
-const sendREMSRequest = async order => {
+const sendREMSRequest = async (order, caseNumber) => {
   try {
     const newRx = await NewRx.findOne({
       prescriberOrderNumber: order.prescriberOrderNumber
@@ -680,14 +683,8 @@ const sendREMSRequest = async order => {
       return null;
     }
 
-    if (!order.caseNumber) {
-      console.log('No case number - need REMSInitiationRequest first');
-      return null;
-    }
-
-    const remsRequest = buildREMSRequest(withCatalogNdc(newRx, order), order.caseNumber);
-    console.log('Sending REMSRequest to REMS Admin for case:', order.caseNumber);
-    console.log(remsRequest);
+    const remsRequest = buildREMSRequest(withCatalogNdc(newRx, order), caseNumber);
+    console.log('Sending REMSRequest to REMS Admin for case:', caseNumber);
 
     const endpoint = getNcpdpEndpointForOrder(order);
     console.log(`Sending REMSRequest to: ${endpoint}`);
@@ -702,7 +699,6 @@ const sendREMSRequest = async order => {
     const parsedResponse = await parseStringPromise(response.data, XML2JS_OPTS);
 
     console.log('Received REMSResponse');
-    console.log('Response:', response.data);
     return parseREMSResponse(parsedResponse);
   } catch (error) {
     console.log('Error sending REMSRequest:', error.message);
@@ -718,8 +714,6 @@ const parseREMSInitiationResponse = parsedXml => {
   const message = parsedXml?.message;
   const body = message?.body;
   const initResponse = body?.remsinitiationresponse;
-  console.log(message);
-  console.log(initResponse);
 
   if (!initResponse) {
     console.log('No REMSInitiationResponse found');
@@ -732,7 +726,7 @@ const parseREMSInitiationResponse = parsedXml => {
   // Check for Closed status (requirements not met)
   const closed = responseStatus?.closed;
   if (closed) {
-    const reasonCode = closed.reasoncode;
+    const reasonCode = closed.closedreasoncode || closed.reasoncode;
     const remsNote = closed.remsnote || '';
 
     return {
@@ -748,18 +742,12 @@ const parseREMSInitiationResponse = parsedXml => {
   const identification = humanPatient?.identification;
   const remsPatientId = identification?.remspatientid;
 
-  // Check if there's a case number in the response
-  let caseNumber = null;
-  const medication = initResponse.medicationprescribed;
-  if (medication) {
-    // Some implementations include case number in initiation success
-    caseNumber = remsPatientId; // Often the case number is returned as patient ID
-  }
-
+  const open = responseStatus?.open;
   return {
     status: 'OPEN',
-    remsPatientId: remsPatientId,
-    caseNumber: caseNumber
+    remsPatientId,
+    caseNumber: open?.remscaseid,
+    remsNote: open?.remsnote
   };
 };
 
@@ -771,8 +759,6 @@ const parseREMSResponse = parsedXml => {
   const message = parsedXml?.message;
   const body = message?.body;
   const remsResponse = body?.remsresponse;
-  console.log(message);
-  console.log(remsResponse);
 
   if (!remsResponse) {
     console.log('No REMSResponse found');
