@@ -174,7 +174,7 @@ router.patch('/api/updateRx/:id', async (req, res) => {
       const newOrder = await doctorOrder.findOneAndUpdate(
         { _id: req.params.id },
         { dispenseStatus: 'Approved' },
-        { new: true }
+        { returnDocument: 'after' }
       );
       res.send(newOrder);
       console.log('Non-REMS drug - auto-approved');
@@ -182,7 +182,7 @@ router.patch('/api/updateRx/:id', async (req, res) => {
     }
 
     const saveVerification = update =>
-      doctorOrder.findOneAndUpdate({ _id: order._id }, update, { new: true });
+      doctorOrder.findOneAndUpdate({ _id: order._id }, update, { returnDocument: 'after' });
 
     let ncpdpResponse = order.caseNumber ? await sendREMSRequest(order) : null;
     if (!order.caseNumber || ncpdpResponse?.reasonCode === 'EC') {
@@ -276,7 +276,7 @@ router.patch('/api/updateRx/:id/metRequirements', async (req, res) => {
     const newOrder = await doctorOrder.findOneAndUpdate(
       { _id: req.params.id },
       { metRequirements },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     res.send(newOrder);
@@ -297,7 +297,7 @@ router.patch('/api/updateRx/:id/pickedUp', async (req, res) => {
     const newOrder = await doctorOrder.findOneAndUpdate(
       { _id: req.params.id },
       { dispenseStatus: 'Picked Up' },
-      { new: true }
+      { returnDocument: 'after' }
     );
     res.send(newOrder);
     prescriberOrderNumber = newOrder.prescriberOrderNumber;
