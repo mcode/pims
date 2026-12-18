@@ -11,12 +11,15 @@ import { AuthProvider } from './contexts/AuthContext';
 import ConfigToggle from './components/ConfigToggle';
 import axios from 'axios';
 
-axios.defaults.baseURL = process.env.REACT_APP_PIMS_BACKEND_URL
-  ? process.env.REACT_APP_PIMS_BACKEND_URL
-  : 'http://localhost:' +
-    (process.env.REACT_APP_PIMS_BACKEND_PORT ? process.env.REACT_APP_PIMS_BACKEND_PORT : '5051');
+type PublicSettings = Pick<
+  NodeJS.ProcessEnv,
+  'REACT_APP_PIMS_BACKEND_URL' | 'REACT_APP_PIMS_BACKEND_PORT' | 'REACT_APP_VITE_BASE'
+>;
 
-const basename = process.env.REACT_APP_VITE_BASE?.replace(/\/$/, '') || '';
+const config = (globalThis as typeof globalThis & { PIMS_CONFIG?: PublicSettings }).PIMS_CONFIG ?? process.env;
+axios.defaults.baseURL =
+  config.REACT_APP_PIMS_BACKEND_URL || 'http://localhost:' + (config.REACT_APP_PIMS_BACKEND_PORT || '5051');
+const basename = config.REACT_APP_VITE_BASE?.replace(/\/$/, '') || '';
 
 function App() {
   return (
