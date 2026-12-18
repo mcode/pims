@@ -6,8 +6,8 @@ dotenv.config({ path: '.env' }); // load env vars from .env
 const port = parseInt(process.env.PORT || '5050');
 const cacheDir = process.env.VITE_CACHE_DIR || `/tmp/pims-vite-${port}`;
 
-export default defineConfig({
-  base: process.env.REACT_APP_VITE_BASE || '',
+export default defineConfig(({ mode }) => ({
+  base: mode === 'container' ? './' : process.env.REACT_APP_VITE_BASE || '',
   cacheDir,
   plugins: [react()],
   preview: {
@@ -16,7 +16,7 @@ export default defineConfig({
     host: true
   },
   define: {
-    'process.env': process.env
+    'process.env': mode === 'container' ? {} : process.env
   },
   server: {
     port,
@@ -24,4 +24,4 @@ export default defineConfig({
     host: true,
     allowedHosts: ['.mitre.org', '.elb.us-east-1.amazonaws.com']
   }
-});
+}));
