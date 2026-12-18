@@ -1,6 +1,7 @@
 /* NCPDP SCRIPT v2017071 Support - Enhanced for Full REMS Compliance */
 import { XMLBuilder } from 'fast-xml-parser';
 import { v4 as uuidv4 } from 'uuid';
+import env from 'var';
 
 const MOCK_VALUE = 'MOCK_VALUE';
 
@@ -237,12 +238,12 @@ export const buildREMSInitiationRequest = newRx => {
 
   const message = {
     Message: {
-      '@@DatatypesVersion': '2024011',
-      '@@TransportVersion': '2024011',
+      '@@DatatypesVersion': '2023011',
+      '@@TransportVersion': '2023011',
       '@@TransactionDomain': 'SCRIPT',
-      '@@TransactionVersion': '2024011',
-      '@@StructuresVersion': '2024011',
-      '@@ECLVersion': '2024011',
+      '@@TransactionVersion': '2023011',
+      '@@StructuresVersion': '2023011',
+      '@@ECLVersion': '2023011',
       Header: [
         {
           To: {
@@ -281,8 +282,8 @@ export const buildREMSInitiationRequest = newRx => {
             Patient: patient,
             Pharmacy: {
               Identification: {
-                NCPDPID: Header.To._ || MOCK_VALUE,
-                NPI: MOCK_VALUE
+                NCPDPID: env.PHARMACY_NCPDP_ID || Header.To._ || env.PHARMACY_ID,
+                NPI: env.PHARMACY_NPI || undefined
               },
               BusinessName: Header.To._ || 'PIMS Pharmacy',
               CommunicationNumbers: {
@@ -319,12 +320,12 @@ export const buildREMSRequest = (newRx, caseNumber) => {
 
   const message = {
     Message: {
-      '@@DatatypesVersion': '2024011',
-      '@@TransportVersion': '2024011',
+      '@@DatatypesVersion': '2023011',
+      '@@TransportVersion': '2023011',
       '@@TransactionDomain': 'SCRIPT',
-      '@@TransactionVersion': '2024011',
-      '@@StructuresVersion': '2024011',
-      '@@ECLVersion': '2024011',
+      '@@TransactionVersion': '2023011',
+      '@@StructuresVersion': '2023011',
+      '@@ECLVersion': '2023011',
       Header: [
         {
           To: {
@@ -363,8 +364,8 @@ export const buildREMSRequest = (newRx, caseNumber) => {
             Patient: Body.NewRx.Patient,
             Pharmacy: {
               Identification: {
-                NCPDPID: Header.To._ || MOCK_VALUE,
-                NPI: MOCK_VALUE
+                NCPDPID: env.PHARMACY_NCPDP_ID || Header.To._ || env.PHARMACY_ID,
+                NPI: env.PHARMACY_NPI || undefined
               },
               BusinessName: Header.To._ || 'PIMS Pharmacy',
               CommunicationNumbers: {
@@ -377,7 +378,7 @@ export const buildREMSRequest = (newRx, caseNumber) => {
             MedicationPrescribed: Body.NewRx.MedicationPrescribed,
             Request: {
               SolicitedModel: {
-                REMSCaseID: caseNumber,
+                ...(caseNumber && { REMSCaseID: caseNumber }),
                 DeadlineForReply: {
                   Date: deadlineDate.toISOString().split('T')[0]
                 }
