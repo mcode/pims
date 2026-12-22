@@ -27,16 +27,20 @@ const app = express();
 app.disable('x-powered-by');
 app.use((request, response, next) => {
   const host = request.hostname?.toLowerCase() || '';
-  const allowed = isIP(host.replace(/^\[|\]$/g, '')) || allowedHosts.some(name => (
-    name.startsWith('.') ? host === name.slice(1) || host.endsWith(name) : host === name
-  ));
+  const allowed =
+    isIP(host.replace(/^\[|\]$/g, '')) ||
+    allowedHosts.some(name =>
+      name.startsWith('.') ? host === name.slice(1) || host.endsWith(name) : host === name
+    );
   if (allowed) next();
   else response.sendStatus(403);
 });
 
 const frontend = express.Router();
 frontend.get('/runtime-config.js', (_request, response) => {
-  response.set('Cache-Control', 'no-store').type('application/javascript')
+  response
+    .set('Cache-Control', 'no-store')
+    .type('application/javascript')
     .send(`globalThis.PIMS_CONFIG = ${JSON.stringify(settings)};\n`);
 });
 frontend.get(['/', '/index.html', '/Login', '/DoctorOrders'], (_request, response) => {
