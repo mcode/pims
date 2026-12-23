@@ -41,7 +41,7 @@ jobs:
     defaults:
       run:
         working-directory: frontend
-    name: Test on node ${{ matrix.node-version }} and ${{ matrix.os }} on backend
+    name: Test on node ${{ matrix.node-version }} and ${{ matrix.os }} on frontend
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
