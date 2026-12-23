@@ -5,7 +5,10 @@ COPY --chown=node:node . .
 
 WORKDIR /home/node/app/backend
 RUN npm install --global npm@11.21.2 \
-    && npm install
+    && chown node:node /home/node/app
+
+USER node
+RUN mkdir -p dist && npm install
 
 WORKDIR /home/node/app/frontend
 RUN npm install

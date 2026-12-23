@@ -39,5 +39,6 @@ ENV NODE_ENV=production
 EXPOSE 5050
 EXPOSE 5051
 
+USER node
 HEALTHCHECK --interval=45s --start-period=45s --timeout=10m --retries=10 CMD ["node", "dockerHealthcheck.cjs"]
 CMD ["node", "dist/production.js"]
