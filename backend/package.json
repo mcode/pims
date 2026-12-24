@@ -42,5 +42,11 @@
     "lint:fix": "tsc --noEmit && eslint \"**/*.{js,ts,jsx,tsx}\" --quiet --fix",
     "prettier": "prettier --check \"**/*.{js,ts,jsx,tsx,json}\"",
     "prettier:fix": "prettier --write \"**/*.{js,ts,jsx,tsx,json}\""
+  },
+  "overrides": {
+    "mocha": {
+      "glob": "15.0.10",
+      "minimatch": "11.0.22"
+    }
   }
 }
