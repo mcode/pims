@@ -16,9 +16,11 @@ type PublicSettings = Pick<
   'REACT_APP_PIMS_BACKEND_URL' | 'REACT_APP_PIMS_BACKEND_PORT' | 'REACT_APP_VITE_BASE'
 >;
 
-const config = (globalThis as typeof globalThis & { PIMS_CONFIG?: PublicSettings }).PIMS_CONFIG ?? process.env;
+const config =
+  (globalThis as typeof globalThis & { PIMS_CONFIG?: PublicSettings }).PIMS_CONFIG ?? process.env;
 axios.defaults.baseURL =
-  config.REACT_APP_PIMS_BACKEND_URL || 'http://localhost:' + (config.REACT_APP_PIMS_BACKEND_PORT || '5051');
+  config.REACT_APP_PIMS_BACKEND_URL ||
+  'http://localhost:' + (config.REACT_APP_PIMS_BACKEND_PORT || '5051');
 const basename = config.REACT_APP_VITE_BASE?.replace(/\/$/, '') || '';
 
 function App() {
