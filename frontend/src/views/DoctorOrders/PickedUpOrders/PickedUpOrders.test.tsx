@@ -2,10 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import PickedUpOrders from './PickedUpOrders';
 import axios from 'axios';
 
-jest.mock('axios');
+vi.mock('axios');
 describe('<PickedUpOrders />', () => {
   it('renders the order card with no doctor orders', async () => {
-    axios.get = jest.fn().mockImplementationOnce(() => Promise.resolve({ data: [] }));
+    axios.get = vi.fn().mockImplementationOnce(() => Promise.resolve({ data: [] }));
     render(<PickedUpOrders />);
 
     await waitFor(() => {
