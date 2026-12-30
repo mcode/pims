@@ -30,11 +30,11 @@ const doctorOrders = [
   }
 ];
 
-jest.mock('axios');
+vi.mock('axios');
 
 describe('<OrderCard />', () => {
   it('renders the order card with no doctor orders', async () => {
-    axios.get = jest.fn().mockImplementationOnce(() => Promise.resolve({ data: [] }));
+    axios.get = vi.fn().mockImplementationOnce(() => Promise.resolve({ data: [] }));
     render(<OrderCard tabStatus={TabStatus.PENDING} />);
 
     await waitFor(() => {
@@ -43,7 +43,7 @@ describe('<OrderCard />', () => {
   });
 
   it('renders the order card and any doctor orders', async () => {
-    axios.get = jest.fn().mockImplementationOnce(() => Promise.resolve({ data: doctorOrders }));
+    axios.get = vi.fn().mockImplementationOnce(() => Promise.resolve({ data: doctorOrders }));
     render(<OrderCard tabStatus={TabStatus.PENDING} />);
 
     await waitFor(() => {
